@@ -1,0 +1,1 @@
+ALTER TYPE "ParkingStatus" ADD VALUE 'DELETE_PENDING';

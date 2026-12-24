@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String          @id @default(uuid())
+  name          String
+  email         String          @unique
+  passwordHash  String
+  phone         String?
+  role          Role            @default(DRIVER)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @default(now()) @updatedAt
+  bookings      Booking[]
+  notifications Notification[]
+  reports       ParkingReport[]
+  provider      Provider?
+}
+
+model Provider {
+  id           String    @id @default(uuid())
+  userId       String    @unique
+  businessName String
+  createdAt    DateTime  @default(now())
+  approved     Boolean   @default(false)
+  parkings     Parking[]
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Parking {
+  id            String          @id @default(uuid())
+  name          String          @unique
+  description   String          @default("")
+  address       String
+  area          String
+  latitude      Float
+  longitude     Float
+  providerId    String?
+  createdAt     DateTime        @default(now())
+  capacity      Int
+  city          String          @default("Nagpur")
+  hourlyRate    Decimal         @db.Decimal(10, 2)
+  isSideLane    Boolean         @default(true)
+  lastUpdatedAt DateTime        @updatedAt
+  parkingCode   String          @unique
+  vehicleTypes  String[]
+  verified      Boolean         @default(false)
+  status        ParkingStatus   @default(PENDING)
+  provider      Provider?       @relation(fields: [providerId], references: [id])
+  reports       ParkingReport[]
+  slots         ParkingSlot[]
+
+  @@index([area, status])
+  @@index([latitude, longitude])
+}
+
+model ParkingSlot {
+  id          String     @id @default(uuid())
+  parkingId   String
+  status      SlotStatus @default(AVAILABLE)
+  label       String
+  slotCode    String     @unique
+  vehicleType String
+  bookings    Booking[]
+  parking     Parking    @relation(fields: [parkingId], references: [id], onDelete: Cascade)
+
+  @@unique([parkingId, label])
+  @@index([parkingId, status])
+}
+
+model Booking {
+  id            String        @id @default(uuid())
+  userId        String
+  slotId        String
+  vehicleNumber String
+  startTime     DateTime
+  endTime       DateTime
+  amount        Decimal       @db.Decimal(10, 2)
+  status        BookingStatus @default(PENDING_PAYMENT)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  bookingCode   String        @unique
+  expiresAt     DateTime?
+  vehicleType   String
+  slot          ParkingSlot   @relation(fields: [slotId], references: [id])
+  user          User          @relation(fields: [userId], references: [id])
+  payments      Payment[]
+
+  @@index([userId, createdAt])
+  @@index([slotId, startTime, endTime])
+}
+
+model Payment {
+  id                String        @id @default(uuid())
+  bookingId         String
+  amount            Decimal       @db.Decimal(10, 2)
+  currency          String        @default("INR")
+  createdAt         DateTime      @default(now())
+  providerOrderId   String?       @unique
+  providerPaymentId String?       @unique
+  signature         String?
+  updatedAt         DateTime      @updatedAt
+  status            PaymentStatus @default(CREATED)
+  booking           Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, status])
+}
+
+model ParkingReport {
+  id          String       @id @default(uuid())
+  userId      String
+  parkingId   String
+  type        ReportType
+  description String       @default("")
+  status      ReportStatus @default(OPEN)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  parking     Parking      @relation(fields: [parkingId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id])
+
+  @@index([status, createdAt])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+}
+
+enum Role {
+  DRIVER
+  ADMIN
+  PROVIDER
+}
+
+enum ParkingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SlotStatus {
+  AVAILABLE
+  MAINTENANCE
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum ReportType {
+  FULL
+  INCORRECT_AVAILABILITY
+  INCORRECT_LOCATION
+  UNAVAILABLE
+  POTENTIALLY_ILLEGAL
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  INVESTIGATING
+  APPROVED
+  REJECTED
+}
+
+
