@@ -6,13 +6,16 @@ import {
     resendVerificationLimiter
 } from '../middleware/rateLimiter.js';
 
+import { verifyFirebaseToken } from '../middleware/firebaseAuth.js';
+
 import {
     register,
     login,
     me,
     forgotPassword,
     resetPassword,
-    verifyRegisterOtp
+    verifyRegisterOtp,
+    syncFirebaseUser
 } from '../controllers/authController.js';
 
 import {
@@ -86,6 +89,7 @@ r.post('/auth/login', loginLimiter, login);
 r.post('/auth/verify-otp', loginLimiter, verifyRegisterOtp);
 r.post('/auth/forgot-password', resendVerificationLimiter, forgotPassword);
 r.post('/auth/reset-password', loginLimiter, resetPassword);
+r.post('/auth/sync', verifyFirebaseToken, syncFirebaseUser);
 r.get('/auth/me', protect, me);
 
 // Parking

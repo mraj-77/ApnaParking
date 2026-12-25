@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { createHash, randomInt } from 'crypto';
+import { createHash, randomInt, randomBytes } from 'crypto';
 
 import { prisma } from '../config/db.js';
 import { makeToken } from '../utils/token.js';
@@ -97,6 +97,100 @@ export async function verifyRegisterOtp(req, res, next) {
     ]);
     res.status(201).json({ message: 'Account created. Please login.' });
   } catch (error) { next(error); }
+}
+
+export async function syncFirebaseUser(req, res, next) {
+  try {
+    const firebaseUser = req.firebaseUser;
+    const email = String(firebaseUser.email).trim().toLowerCase();
+
+    const profileSchema = z.object({
+      name: z.string().trim().min(2).max(100),
+      phone: z.string().trim().optional(),
+      accountType: z.enum(['DRIVER', 'PROVIDER']).default('DRIVER'),
+      businessName: z.string().trim().optional()
+    });
+
+    const result = profileSchema.safeParse(req.body);
+
+    if (!result.success) {
+      return res.status(400).json({
+        message: result.error.issues[0]?.message || 'Invalid profile details.'
+      });
+    }
+
+    const profile = result.data;
+
+    // First check whether this Firebase UID is already linked.
+    let user = await prisma.user.findUnique({
+      where: { firebaseUid: firebaseUser.uid }
+    });
+
+    if (!user) {
+      // Link an existing account only when its email matches
+      // the verified Firebase email.
+      user = await prisma.user.findUnique({
+        where: { email }
+      });
+
+      if (user) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            firebaseUid: firebaseUser.uid,
+            emailVerified: true
+          }
+        });
+      } else {
+        // Create a new account with a random, unusable local password.
+        const passwordHash = await bcrypt.hash(
+          randomBytes(32).toString('hex'),
+          12
+        );
+
+        user = await prisma.user.create({
+          data: {
+            name: profile.name,
+            email,
+            phone: profile.phone || undefined,
+            passwordHash,
+            firebaseUid: firebaseUser.uid,
+            emailVerified: true,
+            role: profile.accountType,
+            ...(profile.accountType === 'PROVIDER' && {
+              provider: {
+                create: {
+                  businessName:
+                    profile.businessName || `${profile.name}'s Parking`
+                }
+              }
+            })
+          }
+        });
+      }
+    }
+
+    const fullUser = await prisma.user.findUnique({
+      where: { id: user.id },
+      include: {
+        provider: {
+          select: {
+            id: true,
+            businessName: true,
+            approved: true
+          }
+        }
+      }
+    });
+
+    return res.json({
+      message: 'Firebase account linked successfully.',
+      user: formatUser(fullUser)
+    });
+
+  } catch (error) {
+    next(error);
+  }
 }
 
 export async function forgotPassword(req, res, next) {

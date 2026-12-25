@@ -113,7 +113,8 @@ export default function Auth({ mode = 'login' }) {
         } catch (err) {
             toast.error(
                 err.response?.data?.message ||
-                'Unable to continue. Check the API and try again.'
+                err.message ||
+                'Unable to continue. Please try again.'
             );
         } finally {
             setBusy(false);

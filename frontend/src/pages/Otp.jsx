@@ -1,31 +1,65 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, MailCheck, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, KeyRound, Loader2, MailCheck, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../services/api';
+import { auth } from '../firebase';
+import {
+    sendPasswordResetEmail,
+    signOut
+} from 'firebase/auth';
 
 export default function Otp({ reset = false }) {
     const nav = useNavigate();
     const [email, setEmail] = useState(useLocation().state?.email || '');
-    const [otp, setOtp] = useState('');
-    const [password, setPassword] = useState('');
-    const [sent, setSent] = useState(!reset);
     const [busy, setBusy] = useState(false);
-
-    // Display only: show or hide the new password
-    const [show, setShow] = useState(false);
 
     async function submit(e) {
         e.preventDefault();
         setBusy(true);
+
         try {
-            const url = !sent ? 'forgot-password' : reset ? 'reset-password' : 'verify-otp';
-            const { data } = await api.post(`/auth/${url}`, { email, otp, password });
-            toast.success(data.message);
-            if (sent) nav('/login', { replace: true });
-            else setSent(true);
+            if (reset) {
+                await sendPasswordResetEmail(
+                    auth,
+                    email.trim().toLowerCase()
+                );
+
+                toast.success(
+                    'Password reset link has been sent to your email.'
+                );
+
+                nav('/login', { replace: true });
+                return;
+            }
+
+            const currentUser = auth.currentUser;
+
+            if (!currentUser) {
+                throw new Error(
+                    'Registration session not found. Please register again.'
+                );
+            }
+
+            await currentUser.reload();
+
+            if (!currentUser.emailVerified) {
+                throw new Error(
+                    'Email is not verified yet. Please check your inbox.'
+                );
+            }
+
+            await signOut(auth);
+
+            toast.success('Email verified successfully. Please log in.');
+
+            nav('/login', { replace: true });
+
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Something went wrong.');
+            toast.error(
+                err.response?.data?.message ||
+                err.message ||
+                'Something went wrong.'
+            );
         } finally {
             setBusy(false);
         }
@@ -64,66 +98,29 @@ export default function Otp({ reset = false }) {
                     </h1>
 
                     <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
-                        {!sent
-                            ? 'Enter your email and we will send you an OTP.'
-                            : 'Enter the 6-digit OTP from your email. Check spam too.'}
+                        {reset
+                            ? 'Enter your registered email address. We will send you a secure password reset link.'
+                            : 'We have sent a verification link to your email. Verify your email, then return here.'}
                     </p>
                 </div>
 
-                <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                    Email
-                    <input
-                        className={`${inputClass} mt-2 !py-3 text-sm font-medium text-slate-800`}
-                        type="email"
-                        autoComplete="email"
-                        required
-                        placeholder="you@example.com"
-                        value={email}
-                        onChange={e => setEmail(e.target.value)}
-                    />
-                </label>
-
-                {sent && (
+                {reset ? (
                     <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                        6-digit OTP
+                        Email
                         <input
-                            className={`${inputClass} mt-2 !py-3 text-center font-mono !text-2xl font-bold tracking-[.4em] text-navy tabular-nums`}
+                            className={`${inputClass} mt-2 !py-3 text-sm font-medium text-slate-800`}
+                            type="email"
+                            autoComplete="email"
                             required
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            pattern="[0-9]{6}"
-                            maxLength={6}
-                            placeholder="••••••"
-                            value={otp}
-                            onChange={e => setOtp(e.target.value)}
+                            placeholder="you@example.com"
+                            value={email}
+                            onChange={e => setEmail(e.target.value)}
                         />
                     </label>
-                )}
-
-                {sent && reset && (
-                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                        New password
-                        <div className="relative mt-2">
-                            <input
-                                className={`${inputClass} !py-3 !pr-12 text-sm font-medium text-slate-800`}
-                                type={show ? 'text' : 'password'}
-                                autoComplete="new-password"
-                                required
-                                minLength={8}
-                                placeholder="At least 8 characters"
-                                value={password}
-                                onChange={e => setPassword(e.target.value)}
-                            />
-                            <button
-                                type="button"
-                                onClick={() => setShow(!show)}
-                                aria-label={show ? 'Hide password' : 'Show password'}
-                                className="absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-blue-50 hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                            >
-                                {show ? <EyeOff size={18} /> : <Eye size={18} />}
-                            </button>
-                        </div>
-                    </label>
+                ) : (
+                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-center text-sm font-semibold text-slate-700">
+                        {auth.currentUser?.email || email}
+                    </div>
                 )}
 
                 <button
@@ -132,7 +129,12 @@ export default function Otp({ reset = false }) {
                 >
                     <span className="inline-flex items-center gap-2">
                         {busy && <Loader2 size={18} className="animate-spin" />}
-                        {busy ? 'Please wait...' : !sent ? 'Send OTP' : reset ? 'Reset password' : 'Verify'}
+                        {busy
+                            ? 'Please wait...'
+                            : reset
+                                ? 'Send password reset link'
+                                : 'I have verified my email'
+                        }
                     </span>
                 </button>
 
