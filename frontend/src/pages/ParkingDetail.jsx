@@ -52,7 +52,14 @@ export default function ParkingDetail() {
             setSlots([]);
 
             try {
-                const { data } = await api.get(`/parkings/${code}`);
+                const { data } = await api.get(`/parkings/${code}`, {
+                    params: start && end
+                        ? {
+                            startTime: new Date(start).toISOString(),
+                            endTime: new Date(end).toISOString()
+                        }
+                        : {}
+                });
 
                 if (!data?.parking) {
                     throw new Error('Parking location not found.');
@@ -79,7 +86,7 @@ export default function ParkingDetail() {
         return () => {
             active = false;
         };
-    }, [code]);
+    }, [code, start, end]);
 
     // Live slots: refresh every 5s and when the tab becomes visible
     useEffect(() => {
@@ -89,7 +96,14 @@ export default function ParkingDetail() {
             if (document.hidden) return;
 
             try {
-                const { data } = await api.get(`/parkings/${code}`);
+                const { data } = await api.get(`/parkings/${code}`, {
+                    params: start && end
+                        ? {
+                            startTime: new Date(start).toISOString(),
+                            endTime: new Date(end).toISOString()
+                        }
+                        : {}
+                });
                 if (active && data?.parking) {
                     setSlots(data.parking.slots || []);
                 }
@@ -106,7 +120,7 @@ export default function ParkingDetail() {
             clearInterval(id);
             document.removeEventListener('visibilitychange', refresh);
         };
-    }, [code]);
+    }, [code, start, end]);
 
     async function book() {
         if (!user) {
@@ -234,7 +248,10 @@ export default function ParkingDetail() {
     }
 
     const availableSlots = slots.filter(
-        s => s.available && s.status === 'AVAILABLE'
+        s =>
+            s.available &&
+            s.status === 'AVAILABLE' &&
+            s.vehicleType === vehicle
     ).length;
 
     async function submitReport() {

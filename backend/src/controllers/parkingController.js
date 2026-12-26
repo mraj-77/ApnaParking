@@ -93,6 +93,22 @@ export async function getParking(req, res, next) {
         }
 
         const now = new Date();
+        const requestedStart = req.query.startTime
+            ? new Date(req.query.startTime)
+            : now;
+        const requestedEnd = req.query.endTime
+            ? new Date(req.query.endTime)
+            : new Date(now.getTime() + 1);
+
+        if (
+            Number.isNaN(requestedStart.getTime()) ||
+            Number.isNaN(requestedEnd.getTime()) ||
+            requestedEnd <= requestedStart
+        ) {
+            return res.status(400).json({
+                message: 'Invalid availability time range.'
+            });
+        }
 
         const slots = await Promise.all(
             parking.slots.map(async (slot) => {
@@ -106,8 +122,8 @@ export async function getParking(req, res, next) {
                                 expiresAt: { gt: now }
                             }
                         ],
-                        startTime: { lte: now },
-                        endTime: { gt: now }
+                        startTime: { lt: requestedEnd },
+                        endTime: { gt: requestedStart }
                     }
                 });
 
